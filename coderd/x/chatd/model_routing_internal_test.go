@@ -841,8 +841,8 @@ func TestAIGatewayModelGeminiThinkingConfigFollowsUpstream(t *testing.T) {
 			req := aibridgeTestRequest(database.Chat{ID: uuid.New(), OwnerID: uuid.New()}, "google/gemini-4-neon")
 			req.CallConfig = codersdk.ChatModelCallConfig{
 				ReasoningEffort: &codersdk.ChatModelReasoningEffortConfig{
-					Default: new(codersdk.ChatModelReasoningEffortHigh),
-					Max:     new(codersdk.ChatModelReasoningEffortHigh),
+					Default: new(codersdk.ChatModelReasoningEffortMax),
+					Max:     new(codersdk.ChatModelReasoningEffortMax),
 				},
 			}
 			model, err := server.newModel(t.Context(), req, aibridgeTestRoute(provider), modelBuildOptions{ActiveAPIKeyID: uuid.NewString()})
@@ -861,7 +861,7 @@ func TestAIGatewayModelGeminiThinkingConfigFollowsUpstream(t *testing.T) {
 			if !tt.wantRewritten {
 				// AI Gateway forwards extra_body only to Google, so the
 				// effort must stay in reasoning_effort.
-				require.Equal(t, "high", body["reasoning_effort"])
+				require.Equal(t, "xhigh", body["reasoning_effort"])
 				require.NotContains(t, body, "extra_body")
 				return
 			}
@@ -870,7 +870,7 @@ func TestAIGatewayModelGeminiThinkingConfigFollowsUpstream(t *testing.T) {
 				"google": map[string]any{
 					"thinking_config": map[string]any{
 						"include_thoughts": true,
-						"thinking_level":   "high",
+						"thinking_level":   "xhigh",
 					},
 				},
 			}, body["extra_body"])
