@@ -38,15 +38,31 @@ const renderCard = (
 };
 
 describe("ProjectCard", () => {
-	it.each<[string, ChatProject, RegExp]>([
-		["a private project", MockChatProject, /Only you$/],
+	it.each<[string, Partial<ChatProjectSummary>, ChatProject, string]>([
 		[
-			"a shared project",
-			{ ...MockChatProject, member_count: 2, group_count: 1 },
-			/2 members, 1 group$/,
+			"a pinned private project",
+			{},
+			MockChatProject,
+			"Pinned. No chats. Only you.",
 		],
-	])("describes %s", (_, project, description) => {
-		renderCard({}, project);
+		[
+			"an active shared project",
+			{
+				pinned: false,
+				pin_order: 0,
+				own_chat_count: 4,
+				own_unread_count: 3,
+				last_activity_at: "2026-01-01T10:00:00Z",
+			},
+			{ ...MockChatProject, member_count: 2, group_count: 1 },
+			"3 unread chats. 2 members, 1 group. Last activity 2 hours ago.",
+		],
+	])("describes %s", (_, overrides, project, description) => {
+		vi.setSystemTime("2026-01-01T12:00:00Z");
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		renderCard(overrides, project);
 		expect(
 			screen.getByRole("link", { name: MockChatProject.name }),
 		).toHaveAccessibleDescription(description);

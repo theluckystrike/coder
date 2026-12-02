@@ -24,7 +24,7 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "#/components/Tooltip/Tooltip";
-import { shortRelativeTime } from "#/utils/time";
+import { relativeTime, shortRelativeTime } from "#/utils/time";
 import { ChatProjectIcon } from "../components/ChatProjectIcon";
 import { ProjectActionsMenuItems } from "../components/ChatsSidebar/chats/ProjectActionsMenuItems";
 import { getChatStatusDisplay } from "../components/ChatsSidebar/tree/statusConfig";
@@ -57,7 +57,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
 	onDelete,
 }) => {
 	const { project, pinned, last_activity_at } = summary;
-	const footerId = useId();
+	const descriptionId = useId();
 	return (
 		<div className="group relative flex min-w-0 flex-col gap-3 rounded-lg border border-solid border-border bg-surface-secondary p-4 hover:bg-surface-tertiary has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-content-link">
 			<div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-solid border-border bg-surface-secondary">
@@ -67,7 +67,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
 				<h2 className="m-0 truncate text-sm font-semibold">
 					<Link
 						to={to}
-						aria-describedby={footerId}
+						aria-describedby={descriptionId}
 						// Shows the full name when it is truncated.
 						title={project.name}
 						// The overlay makes the whole card the link's hit area.
@@ -82,10 +82,12 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
 					</p>
 				)}
 			</div>
-			<div
-				id={footerId}
-				className="mt-auto flex items-center gap-3 text-xs text-content-secondary"
-			>
+			{/* The footer's parts run together when read aloud, so the link's
+			    description spells them out as sentences. */}
+			<span id={descriptionId} hidden>
+				{describeProject(summary)}
+			</span>
+			<div className="mt-auto flex items-center gap-3 text-xs text-content-secondary">
 				<ActivityLabel summary={summary} />
 				<ProjectMembers project={project} />
 				{last_activity_at && (
@@ -94,7 +96,10 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
 						data-pixel="ignore"
 						className="ml-auto shrink-0 tabular-nums"
 					>
-						{shortRelativeTime(last_activity_at)}
+						<span aria-hidden="true">
+							{shortRelativeTime(last_activity_at)}
+						</span>
+						<span className="sr-only">{relativeTime(last_activity_at)}</span>
 					</time>
 				)}
 			</div>
@@ -139,7 +144,7 @@ const ProjectCardActions: React.FC<ProjectCardActionsProps> = ({
 							variant="subtle"
 							size="icon"
 							aria-label={`Unpin ${project.name}`}
-							className="group/pin h-7 w-6 px-0"
+							className="group/pin size-7 px-0"
 							onClick={() => {
 								onUnpin();
 								// Unpinning removes this button, so focus moves to actions.
@@ -157,7 +162,7 @@ const ProjectCardActions: React.FC<ProjectCardActionsProps> = ({
 			) : (
 				// Holds the pin's place, so a second click there after unpinning
 				// does not land on the card link.
-				<span className="flex h-7 w-6 items-center justify-center">
+				<span className="flex size-7 items-center justify-center">
 					<Spinner loading={pinPending} label={`Pinning ${project.name}`} />
 				</span>
 			)}
@@ -168,7 +173,7 @@ const ProjectCardActions: React.FC<ProjectCardActionsProps> = ({
 						variant="subtle"
 						size="icon"
 						aria-label={`Open project actions for ${project.name}`}
-						className="h-7 w-5 px-0"
+						className="size-7 px-0"
 					>
 						<EllipsisVerticalIcon />
 					</Button>
@@ -207,12 +212,17 @@ type ProjectMembersProps = {
 	readonly project: ChatProject;
 };
 
+const ownerOnlyLabel = "Only you";
+
+const isOwnerOnly = (project: ChatProject) =>
+	project.member_count === 1 && project.group_count === 0;
+
 const ProjectMembers: React.FC<ProjectMembersProps> = ({ project }) => {
-	if (project.member_count === 1 && project.group_count === 0) {
+	if (isOwnerOnly(project)) {
 		return (
 			<span className="flex shrink-0 items-center">
 				<LockIcon aria-hidden="true" className="size-3.5" />
-				<span className="sr-only">Only you</span>
+				<span className="sr-only">{ownerOnlyLabel}</span>
 			</span>
 		);
 	}
@@ -226,30 +236,89 @@ const ProjectMembers: React.FC<ProjectMembersProps> = ({ project }) => {
 	);
 };
 
+const UnreadDot: React.FC = () => (
+	<span className="size-2 rounded-full bg-content-link" />
+);
+
+type Activity = {
+	readonly Icon?: React.ComponentType<{ className?: string }>;
+	readonly iconClassName?: string;
+	/** The footer's short label, such as "3 unread". */
+	readonly label: string;
+	/** The label in words for screen readers, such as "3 unread chats". */
+	readonly description: string;
+};
+
+const chatsNoun = (count: number) => (count === 1 ? "chat" : "chats");
+
+const getActivity = ({
+	own_chat_count,
+	own_needs_attention,
+	own_running,
+	own_unread_count,
+}: ChatProjectSummary): Activity => {
+	if (own_needs_attention) {
+		return {
+			Icon: CircleAlertIcon,
+			iconClassName: "text-highlight-orange",
+			label: "Needs attention",
+			description: "Needs attention",
+		};
+	}
+	if (own_running) {
+		return {
+			Icon: runningStatus.icon,
+			iconClassName: runningStatus.className,
+			label: "Thinking",
+			description: "Thinking",
+		};
+	}
+	if (own_unread_count > 0) {
+		return {
+			Icon: UnreadDot,
+			label: `${own_unread_count} unread`,
+			description: `${own_unread_count} unread ${chatsNoun(own_unread_count)}`,
+		};
+	}
+	if (own_chat_count > 0) {
+		return {
+			label: `${own_chat_count} read`,
+			description: `${own_chat_count} read ${chatsNoun(own_chat_count)}`,
+		};
+	}
+	return { label: "No chats", description: "No chats" };
+};
+
+/**
+ * Describes a project card's link in sentences, for example "Pinned. 2
+ * unread chats. Only you. Last activity 2 hours ago."
+ */
+const describeProject = (summary: ChatProjectWithSummary): string => {
+	const { project, pinned, last_activity_at } = summary;
+	const parts = [
+		getActivity(summary).description,
+		isOwnerOnly(project) ? ownerOnlyLabel : formatProjectMembers(project),
+	];
+	if (pinned) {
+		parts.unshift("Pinned");
+	}
+	if (last_activity_at) {
+		parts.push(`Last activity ${relativeTime(last_activity_at)}`);
+	}
+	return `${parts.join(". ")}.`;
+};
+
 type ActivityLabelProps = {
 	readonly summary: ChatProjectSummary;
 };
 
 const ActivityLabel: React.FC<ActivityLabelProps> = ({ summary }) => {
-	const { own_chat_count, own_needs_attention, own_running, own_unread_count } =
-		summary;
-	let icon: React.ReactNode = null;
-	let label = own_chat_count > 0 ? `${own_chat_count} read` : "No chats";
-	if (own_needs_attention) {
-		icon = <CircleAlertIcon className="text-highlight-orange" />;
-		label = "Needs attention";
-	} else if (own_running) {
-		icon = <runningStatus.icon className={runningStatus.className} />;
-		label = "Thinking";
-	} else if (own_unread_count > 0) {
-		icon = <span className="size-2 rounded-full bg-content-link" />;
-		label = `${own_unread_count} unread`;
-	}
+	const { Icon, iconClassName, label } = getActivity(summary);
 	return (
 		<span className="flex min-w-0 items-center gap-1">
-			{icon && (
+			{Icon && (
 				<span aria-hidden="true" className="flex shrink-0 [&>svg]:size-3.5">
-					{icon}
+					<Icon className={iconClassName} />
 				</span>
 			)}
 			<span className="truncate">{label}</span>
