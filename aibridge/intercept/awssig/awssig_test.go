@@ -211,3 +211,33 @@ func TestBaseURLForModel(t *testing.T) {
 		})
 	}
 }
+
+func TestModelsBaseURL(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		base    string
+		want    string
+		wantErr bool
+	}{
+		{name: "bare host", base: "https://bedrock-mantle.us-east-1.api.aws", want: "https://bedrock-mantle.us-east-1.api.aws"},
+		{name: "trims /anthropic", base: "https://bedrock-mantle.us-east-1.api.aws/anthropic", want: "https://bedrock-mantle.us-east-1.api.aws"},
+		{name: "trims /openai/v1", base: "https://bedrock-mantle.us-east-1.api.aws/openai/v1/", want: "https://bedrock-mantle.us-east-1.api.aws"},
+		{name: "proxy prefix preserved", base: "https://proxy.example.com/mantle/anthropic", want: "https://proxy.example.com/mantle"},
+		{name: "invalid base URL", base: "://not-a-url", wantErr: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := awssig.ModelsBaseURL(tc.base)
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}

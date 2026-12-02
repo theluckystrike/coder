@@ -109,6 +109,21 @@ func trimMantleSegments(path string) string {
 	return path
 }
 
+// ModelsBaseURL resolves the upstream Mantle base URL for model discovery.
+// Mantle lists every model it hosts on the root /v1/models, including models
+// whose inference APIs use a vendor path segment such as /anthropic or
+// /openai/v1, so this trims any vendor segment from rawBase. The caller
+// appends /v1/models.
+func ModelsBaseURL(rawBase string) (string, error) {
+	u, err := url.Parse(rawBase)
+	if err != nil {
+		return "", xerrors.Errorf("mantle base URL: %w", err)
+	}
+	u.Path = trimMantleSegments(u.Path)
+	u.RawPath = ""
+	return u.String(), nil
+}
+
 // BaseURLForModel resolves the upstream Mantle base URL for a given model. It
 // parses rawBase, trims any existing vendor path segment, then re-appends the
 // one the model requires: "anthropic." models use /anthropic, "openai." models
